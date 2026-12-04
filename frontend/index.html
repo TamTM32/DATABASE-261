@@ -68,6 +68,17 @@
       <section class="view-panel hidden" id="analytics-panel">
         <div class="analytics-intro"><div><p class="eyebrow">HIỆU QUẢ KINH DOANH</p><h2>Sản phẩm bán chạy</h2><p>Thống kê theo số lượng đã bán trong các đơn hàng.</p></div><label class="inline-filter">Số đơn tối thiểu <input id="min-orders" type="number" min="1" value="1"></label></div>
         <div class="table-card"><div class="table-top"><div><h2>Xếp hạng sản phẩm</h2><p>Kết quả từ procedure thống kê của nhóm</p></div><button class="button button-secondary" id="load-stats">Cập nhật thống kê</button></div><div class="table-scroll"><table><thead><tr><th>SẢN PHẨM</th><th>DANH MỤC</th><th>ĐƠN HÀNG</th><th>ĐÃ BÁN</th><th>DOANH THU</th></tr></thead><tbody id="stats-rows"><tr><td colspan="5" class="empty-state">Nhập điều kiện rồi chọn “Cập nhật thống kê”.</td></tr></tbody></table></div></div>
+
+        <div class="table-card revenue-card">
+          <div class="table-top"><div><h2>Doanh thu thuần của shop</h2><p>Gọi hàm fn_CalculateSellerNetRevenue (mục 2.4)</p></div></div>
+          <form id="revenue-form" class="revenue-form" novalidate>
+            <label>Shop <select id="revenue-seller"><option value="">Chọn shop</option></select></label>
+            <label>Từ ngày <input type="date" id="revenue-from" value="2026-01-01"></label>
+            <label>Đến ngày <input type="date" id="revenue-to" value="2026-12-31"></label>
+            <button class="button button-primary" type="submit" id="revenue-submit">Tính doanh thu</button>
+          </form>
+          <div id="revenue-result" class="revenue-result">Chọn shop và khoảng thời gian rồi bấm “Tính doanh thu”.</div>
+        </div>
       </section>
 
       <section class="view-panel hidden" id="orders-panel">
@@ -85,8 +96,9 @@
       <label>Tên sản phẩm <input id="product-name" maxlength="200" required placeholder="Ví dụ: Tai nghe Bluetooth"></label>
       <label>Mô tả <textarea id="product-description" rows="3" placeholder="Mô tả sản phẩm"></textarea></label>
       <div class="form-grid"><label>Danh mục <select id="product-category" required><option value="">Chọn danh mục</option></select></label><label>Người bán <select id="product-seller" required><option value="">Chọn shop</option></select></label></div>
-      <div class="variant-section"><div class="image-section-heading"><div><strong>Phân loại, giá và tồn kho</strong><small>Mỗi sản phẩm cần ít nhất một biến thể có giá bán</small></div><button class="button button-secondary button-small" id="add-variant" type="button">＋ Thêm phân loại</button></div><div id="variant-list" class="variant-list"></div></div>
-      <div class="image-section"><div class="image-section-heading"><div><strong>Ảnh sản phẩm</strong><small>URL ảnh http/https, tối đa 400 ký tự</small></div><button class="button button-secondary button-small" type="button" id="add-image-url">＋ Thêm ảnh</button></div><div id="image-url-list" class="image-url-list"></div></div>
+      <div class="form-grid"><label>Giá bán (₫) <input id="product-price" type="number" min="1" max="1000000000" step="1" placeholder="Ví dụ: 150000"></label><label>Tồn kho <input id="product-stock" type="number" min="0" step="1" placeholder="0"></label></div>
+      <small id="product-variant-note" class="form-note"></small>
+      <div id="variant-editor" class="variant-editor"></div>
       <div class="dialog-actions"><button class="button button-secondary" type="button" id="cancel-dialog">Hủy</button><button class="button button-primary" id="save-product" type="submit">Lưu sản phẩm</button></div>
     </form>
   </dialog>

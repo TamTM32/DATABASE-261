@@ -625,3 +625,20 @@
     gap: 0;
   }
 }
+
+/* Mục 3.3: màn hình gọi hàm doanh thu thuần */
+.revenue-card { margin-top: 20px; }
+.revenue-form { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; padding: 16px 20px 0; }
+.revenue-form label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.revenue-form select, .revenue-form input { min-width: 200px; padding: 8px 10px; border: 1px solid #d8dbe6; border-radius: 8px; }
+.revenue-result { padding: 16px 20px 20px; display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap; }
+.revenue-result .price { font-size: 22px; }
+.revenue-error { color: #c0392b; }
+
+/* Sua gia va ton kho tung phan loai */
+#product-form input:disabled { background: #f1f2f6; color: #8a8fa3; cursor: not-allowed; }
+.variant-editor { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.variant-editor:empty { display: none; }
+.variant-editor-row { display: grid; grid-template-columns: 1fr 140px 110px auto; gap: 8px; align-items: center; padding: 8px 10px; border: 1px solid #d8dbe6; border-radius: 8px; }
+.variant-editor-row strong { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.variant-editor-row input { min-width: 0; padding: 6px 8px; border: 1px solid #d8dbe6; border-radius: 6px; }

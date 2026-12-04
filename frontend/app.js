@@ -165,22 +165,54 @@ async function loadLookups() {
   state.currentSellerId = $('#seller-account').value;
   fillOptions('#product-category', state.categories, 'categoryId', 'categoryName', 'Chọn danh mục');
   fillOptions('#product-seller', state.sellers, 'sellerId', 'shopName', 'Chọn shop');
+  fillOptions('#revenue-seller', state.sellers, 'sellerId', 'shopName', 'Chọn shop');
 }
 
-function renderVariantInputs(variants = []) {
-  const list = $('#variant-list');
-  const values = variants.length ? variants : [{variantName:'Mặc định',currentPrice:'',stockQuantity:0}];
-  list.innerHTML = values.map((variant,index) => `<div class="variant-row" data-variant-id="${esc(variant.variantId || '')}">
-    <label>Phân loại<input class="variant-name" maxlength="100" required value="${esc(variant.variantName || '')}" placeholder="Ví dụ: Đen / 128GB"></label>
-    <label>Giá bán (₫)<input class="variant-price" type="number" min="1" max="1000000000" step="1" required value="${esc(variant.currentPrice ?? '')}" placeholder="Giá theo schema"></label>
-    <label>Tồn kho<input class="variant-stock" type="number" min="0" step="1" required value="${esc(variant.stockQuantity ?? 0)}"></label>
-    <button class="icon-button remove-variant" type="button" aria-label="Bỏ phân loại">×</button>
+// Sản phẩm 1 phân loại: sửa giá/tồn kho ở ô chung. Nhiều phân loại: khóa ô chung, sửa từng dòng trong bảng.
+function applyVariantFields(variants) {
+  const single = variants.length <= 1;
+  const current = variants[0];
+  const priceInput = $('#product-price'), stockInput = $('#product-stock');
+  priceInput.value = single && current ? current.currentPrice : '';
+  stockInput.value = single ? (current ? current.stockQuantity : 0) : '';
+  priceInput.placeholder = single ? 'Ví dụ: 150000' : 'Theo phân loại';
+  stockInput.placeholder = single ? '0' : 'Theo phân loại';
+  priceInput.disabled = !single;
+  stockInput.disabled = !single;
+  $('#product-variant-note').textContent = single
+    ? (current ? 'Giá và tồn kho áp dụng cho phân loại mặc định của sản phẩm.' : 'Nhập giá và tồn kho để tạo phân loại mặc định.')
+    : 'Sản phẩm có nhiều phân loại. Sửa giá và tồn kho của từng phân loại trong bảng bên dưới.';
+  renderVariantEditor(single ? [] : variants);
+}
+// Vẽ bảng sửa giá và tồn kho cho từng phân loại (chỉ dùng khi sản phẩm có nhiều phân loại).
+function renderVariantEditor(variants) {
+  $('#variant-editor').innerHTML = variants.map(v => `<div class="variant-editor-row" data-variant-id="${esc(v.variantId)}">
+    <strong title="${esc(v.variantName)}">${esc(v.variantName)}</strong>
+    <input class="ve-price" type="number" min="1" max="1000000000" step="1" value="${esc(v.currentPrice)}" aria-label="Giá bán của ${esc(v.variantName)}">
+    <input class="ve-stock" type="number" min="0" step="1" value="${esc(v.stockQuantity)}" aria-label="Tồn kho của ${esc(v.variantName)}">
+    <button class="button button-secondary button-small save-variant" type="button">Lưu</button>
   </div>`).join('');
 }
-function renderImageInputs(urls = ['']) {
-  const values = urls.length ? urls : [''];
-  $('#image-url-list').innerHTML = values.map((url,index) => `<div class="image-url-row"><div class="image-preview">${imageMarkup(url,`Ảnh ${index+1}`)}${url ? '' : '<span>▧</span>'}</div><input class="image-url-input" type="url" maxlength="400" value="${esc(url)}" placeholder="https://example.com/image.jpg" aria-label="Đường dẫn ảnh ${index+1}"><button class="icon-button remove-image" type="button" aria-label="Bỏ ảnh">×</button></div>`).join('');
+// Lưu giá và tồn kho của một phân loại qua PUT /api/variants/{id}; kiểm tra dữ liệu trước khi gửi.
+async function saveVariant(event) {
+  const button = event.target.closest('.save-variant');
+  if (!button) return;
+  const row = button.closest('.variant-editor-row');
+  const priceText = $('.ve-price', row).value.trim();
+  const stockText = $('.ve-stock', row).value.trim();
+  const price = Number(priceText), stock = Number(stockText);
+  if (priceText === '' || !Number.isInteger(price) || price < 1 || price > 1000000000) return notify('Giá bán phải là số nguyên từ 1 đến 1.000.000.000 ₫.', true);
+  if (stockText === '' || !Number.isInteger(stock) || stock < 0) return notify('Tồn kho phải là số nguyên không âm.', true);
+  button.disabled = true;
+  try {
+    await api(`/variants/${row.dataset.variantId}`, {method: 'PUT', body: JSON.stringify({price, stock})});
+    notify('Đã cập nhật phân loại.');
+    await loadProducts();
+  } catch (error) { notify(error.message, true); }
+  finally { button.disabled = false; }
 }
+$('#variant-editor').addEventListener('click', saveVariant);
+
 async function openProductForm(product = null) {
   $('#product-form').reset(); $('#product-id').value = product?.productId || '';
   $('#dialog-title').textContent = product ? 'Sửa sản phẩm' : 'Thêm sản phẩm';
@@ -193,31 +225,26 @@ async function openProductForm(product = null) {
   $('#product-description').value = detail?.description || '';
   $('#product-category').value = detail?.categoryId || '';
   $('#product-seller').value = detail?.sellerId || state.currentSellerId || state.sellers[0]?.sellerId || '';
-  renderVariantInputs(detail?.variants || []);
-  renderImageInputs(imageList(detail?.imageUrls));
+  applyVariantFields(detail?.variants || []);
   $('#product-dialog').showModal();
-}
-function collectVariants() {
-  return [...document.querySelectorAll('.variant-row')].map(row => ({
-    variantId: row.dataset.variantId ? Number(row.dataset.variantId) : undefined,
-    variantName: $('.variant-name',row).value.trim(), currentPrice: Number($('.variant-price',row).value), stockQuantity: Number($('.variant-stock',row).value)
-  }));
 }
 async function saveProduct(event) {
   event.preventDefault();
   const productId = $('#product-id').value;
-  const variants = collectVariants();
-  const imageUrls = [...new Set([...document.querySelectorAll('.image-url-input')].map(input => input.value.trim()).filter(Boolean))];
-  const payload = { name: $('#product-name').value.trim(), description: $('#product-description').value.trim() || null,
-    categoryId: Number($('#product-category').value), sellerId: Number($('#product-seller').value), variants, imageUrls };
+  const priceEnabled = !$('#product-price').disabled;
+  const priceText = $('#product-price').value.trim();
+  const stockText = $('#product-stock').value.trim();
+  const payload = {
+    name: $('#product-name').value.trim(), description: $('#product-description').value.trim() || null,
+    categoryId: Number($('#product-category').value), sellerId: Number($('#product-seller').value),
+    price: priceEnabled ? Number(priceText) : null, stock: priceEnabled ? Number(stockText) : null
+  };
   if (payload.name.length < 2 || payload.name.length > 200) return notify('Tên sản phẩm cần từ 2 đến 200 ký tự.', true);
   if (!payload.categoryId || !payload.sellerId) return notify('Hãy chọn danh mục và người bán.', true);
-  if (!variants.length) return notify('Mỗi sản phẩm cần ít nhất một phân loại.', true);
-  const names = variants.map(v => v.variantName.toLocaleLowerCase('vi'));
-  if (variants.some(v => !v.variantName || v.variantName.length > 100) || new Set(names).size !== names.length) return notify('Tên phân loại không được trống hoặc trùng nhau.', true);
-  if (variants.some(v => !Number.isInteger(v.currentPrice) || v.currentPrice < 1 || v.currentPrice > 1000000000)) return notify('Giá bán mỗi phân loại phải là số nguyên từ 1 đến 1.000.000.000 ₫.', true);
-  if (variants.some(v => !Number.isInteger(v.stockQuantity) || v.stockQuantity < 0)) return notify('Tồn kho phải là số nguyên không âm.', true);
-  if (imageUrls.some(url => url.length > 400 || !/^https?:\/\//i.test(url))) return notify('URL ảnh phải bắt đầu bằng http:// hoặc https://, tối đa 400 ký tự.', true);
+  if (priceEnabled) {
+    if (priceText === '' || !Number.isInteger(payload.price) || payload.price < 1 || payload.price > 1000000000) return notify('Giá bán phải là số nguyên từ 1 đến 1.000.000.000 ₫.', true);
+    if (stockText === '' || !Number.isInteger(payload.stock) || payload.stock < 0) return notify('Tồn kho phải là số nguyên không âm.', true);
+  }
   const button = $('#save-product'); button.disabled = true; button.textContent = 'Đang lưu...';
   try {
     await api(productId ? `/products/${productId}` : '/products', {method: productId ? 'PUT':'POST', body: JSON.stringify(payload)});
@@ -335,7 +362,28 @@ async function loadStats() {
   try {
     const data=await api('/reports/top-products?minOrders='+minOrders), items=rows(data);
     $('#stats-rows').innerHTML=items.length?items.map(x=>`<tr><td><strong>${esc(field(x,'productName','Product_Name'))}</strong></td><td>${esc(field(x,'categoryName','Category_Name')||'—')}</td><td>${Number(field(x,'orderCount','Order_Count')||0)}</td><td>${Number(field(x,'unitsSold','Units_Sold')||0)}</td><td class="price">${money(field(x,'revenue','Revenue'))}</td></tr>`).join(''):'<tr><td colspan="5" class="empty-state">Chưa có kết quả.</td></tr>';
-  } catch(error) { $('#stats-rows').innerHTML=`<tr><td colspan="5" class="empty-state">${esc(error.message)} · Backend cần nối procedure thống kê 2.3.</td></tr>`; }
+  } catch(error) { $('#stats-rows').innerHTML=`<tr><td colspan="5" class="empty-state">${esc(error.message)}</td></tr>`; }
+}
+
+// Mục 3.3: gọi hàm fn_CalculateSellerNetRevenue qua GET /api/sellers/{id}/net-revenue.
+async function loadRevenue(event) {
+  event.preventDefault();
+  const sellerId = $('#revenue-seller').value;
+  const from = $('#revenue-from').value;
+  const to = $('#revenue-to').value;
+  const result = $('#revenue-result');
+  if (!sellerId) return notify('Hãy chọn shop cần tính doanh thu.', true);
+  if (!from || !to) return notify('Hãy chọn đầy đủ ngày bắt đầu và ngày kết thúc.', true);
+  if (from > to) return notify('Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.', true);
+  const shop = state.sellers.find(s => String(s.sellerId) === String(sellerId));
+  result.textContent = 'Đang tính doanh thu...';
+  try {
+    const data = await api(`/sellers/${sellerId}/net-revenue?from=${from}&to=${to}`);
+    result.innerHTML = `<span>Doanh thu thuần của ${esc(shop?.shopName || 'shop')} từ ${esc(from)} đến ${esc(to)}</span><strong class="price">${money(data.netRevenue)}</strong>`;
+  } catch (error) {
+    result.innerHTML = `<span class="revenue-error">${esc(error.message)}</span>`;
+    notify(error.message, true);
+  }
 }
 
 function setView(view) {
@@ -361,8 +409,6 @@ document.addEventListener('click',event=>{
   if(target.matches('[data-cart-remove]')){state.cart=state.cart.filter(line=>line.variantId!==Number(target.dataset.cartRemove));updateCartCount();renderCart();return;}
   if(target.matches('[data-cart-change]')){const line=state.cart.find(x=>x.variantId===Number(target.dataset.variantId));if(line){line.quantity=Math.min(line.stock,line.quantity+Number(target.dataset.cartChange));if(line.quantity<1)state.cart=state.cart.filter(x=>x!==line);}updateCartCount();renderCart();updateCheckoutTotal();return;}
   if(target.matches('.close-cart')){$('#cart-dialog').close();return;}
-  if(target.matches('.remove-variant')){if(document.querySelectorAll('.variant-row').length<=1)return notify('Sản phẩm cần ít nhất một phân loại.',true);target.closest('.variant-row').remove();return;}
-  if(target.matches('.remove-image')){const urlInputs=[...document.querySelectorAll('.image-url-input')];const index=[...document.querySelectorAll('.remove-image')].indexOf(target);const urls=urlInputs.map(input=>input.value);urls.splice(index,1);renderImageInputs(urls);return;}
   if(target.matches('.close-orders')){$('#orders-dialog').close();return;}
 });
 $('#buyer-search').addEventListener('input',()=>{clearTimeout(state.searchTimers.buyer);state.searchTimers.buyer=setTimeout(loadProducts,250);});
@@ -372,11 +418,10 @@ $('#seller-account').addEventListener('change',event=>{state.currentSellerId=eve
 $('#buyer-sort').addEventListener('change',renderBuyerProducts); $('#seller-sort').addEventListener('change',renderSellerProducts);
 $('#refresh').addEventListener('click',loadProducts); $('#add-product').addEventListener('click',()=>openProductForm());
 $('#product-form').addEventListener('submit',saveProduct); $('#close-dialog').addEventListener('click',()=>$('#product-dialog').close()); $('#cancel-dialog').addEventListener('click',()=>$('#product-dialog').close());
-$('#add-variant').addEventListener('click',()=>{const variants=collectVariants();variants.push({variantName:'',currentPrice:'',stockQuantity:0});renderVariantInputs(variants);});
-$('#add-image-url').addEventListener('click',()=>{const urls=[...document.querySelectorAll('.image-url-input')].map(input=>input.value);urls.push('');renderImageInputs(urls);});
 $('#cart-button').addEventListener('click',()=>{$('#cart-dialog').showModal();renderCart();});
 $('#orders-button').addEventListener('click',()=>setView('orders')); $('#reload-orders').addEventListener('click',loadOrders);
 $('#load-stats').addEventListener('click',loadStats);
+$('#revenue-form').addEventListener('submit',loadRevenue);
 $('#buyer-products').addEventListener('click',event=>{if(event.target.matches('.store-product-open'))openProductDetail(event.target.dataset.productDetail);});
 $('#detail-content').addEventListener('change',event=>{if(event.target.id==='detail-variant')updateDetailVariant(event.target);});
 $('#cart-content').addEventListener('change',event=>{
